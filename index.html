@@ -277,6 +277,10 @@ form.f label{display:grid;gap:4px;font-size:14px;font-weight:500}
 form.f input,form.f select,form.f textarea{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);transition:border-color 150ms ease,box-shadow 150ms ease}
 form.f input:focus,form.f select:focus,form.f textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .formmsg{font-size:14px;color:var(--ok)}
+.formmsg.err{color:var(--bad)}
+.form-note{font-size:12.5px;color:var(--muted);margin:-2px 0 0}
+form.f .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+form.f .btn:disabled{opacity:.7;cursor:progress}
 footer{border-top:1px solid var(--line);padding-block:28px;color:var(--muted);font-size:13px}
 footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
 
@@ -1050,12 +1054,18 @@ form.f input:focus,form.f select:focus,form.f textarea:focus{border-color:var(--
     <ul class="cta-points"><li>Free 30-minute session</li><li>We map one process with your team</li><li>See it working in the app</li></ul>
   </div>
   <form class="f form-card" id="cform">
-    <label for="c-name">Name<input id="c-name" required autocomplete="name"></label>
-    <label for="c-co">Company<input id="c-co" required autocomplete="organization"></label>
-    <label for="c-type">Business type<select id="c-type"><option>Moving &amp; relocation</option><option>Delivery</option><option>3PL / warehouse</option><option>Other</option></select></label>
-    <label for="c-doc">Which form slows you down?<textarea id="c-doc" rows="3" placeholder="e.g. tally sheets at the warehouse"></textarea></label>
+    <input type="hidden" name="access_key" value="af8dee0b-f006-4e3a-8d2a-9a3f16d2008c">
+    <input type="hidden" name="subject" value="New audit request from the LogiFlow website">
+    <input type="hidden" name="from_name" value="LogiFlow website">
+    <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <label for="c-name">Name<input id="c-name" name="name" required autocomplete="name"></label>
+    <label for="c-email">Email<input id="c-email" name="email" type="email" required autocomplete="email" inputmode="email"></label>
+    <label for="c-co">Company<input id="c-co" name="company" required autocomplete="organization"></label>
+    <label for="c-type">Business type<select id="c-type" name="business_type"><option>Moving &amp; relocation</option><option>Delivery</option><option>3PL / warehouse</option><option>Other</option></select></label>
+    <label for="c-doc">Which form slows you down?<textarea id="c-doc" name="message" rows="3" placeholder="e.g. tally sheets at the warehouse"></textarea></label>
     <button class="btn" type="submit">Request audit<svg class="arr" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <p class="formmsg" id="cmsg" hidden>Thanks. This showcase form doesn't send messages yet; contact the team directly to book.</p>
+    <p class="form-note">We'll only use your details to reply to your request.</p>
+    <p class="formmsg" id="cmsg" role="status" aria-live="polite" hidden></p>
   </form>
 </div></div></section>
 </main>
@@ -1552,7 +1562,23 @@ head.addEventListener('pointerup',endDrag);head.addEventListener('pointercancel'
   ls.addEventListener('scroll',edge,{passive:true});addEventListener('resize',edge);edge();
 })();
 
-$('cform').addEventListener('submit',e=>{e.preventDefault();const m=$('cmsg');m.hidden=false;if(!reduce.matches)m.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:220,easing:EASE_OUT});});
+/* audit form: sends to the team inbox through Web3Forms */
+$('cform').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const f=e.currentTarget, m=$('cmsg'), btn=f.querySelector('button[type=submit]'), label=btn.firstChild.textContent;
+  const show=(text,err)=>{m.textContent=text;m.classList.toggle('err',!!err);m.hidden=false;
+    if(!reduce.matches)m.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:220,easing:EASE_OUT});};
+  if(f.botcheck.checked)return;
+  btn.disabled=true; btn.firstChild.textContent='Sending… ';
+  try{
+    const data=Object.fromEntries(new FormData(f)); delete data.botcheck;
+    const r=await fetch('https://api.web3forms.com/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(data)});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok&&j.success){show(`Thanks, ${data.name.split(' ')[0]}. We've received your request and will reply to ${data.email} within 1 working day.`);f.reset();}
+    else show("Sorry, your request didn't go through. Please try again in a minute.",true);
+  }catch(err){show("Sorry, we couldn't send your request. Check your connection and try again.",true);}
+  finally{btn.disabled=false;btn.firstChild.textContent=label;}
+});
 chrome(false);render();
 
 /* ---------- views: #pricing and #workflow open inside this page; other hashes are sections of Home ---------- */
